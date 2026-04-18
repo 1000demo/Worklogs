@@ -5,87 +5,532 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WorkLogs</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --primary:      #2e3192;
+  --primary-dark: #1e2170;
+  --primary-bg:   #f0f1fb;
+  --accent:       #f4c542;
+  --accent-dark:  #d4a82a;
+  --text:         #1a1d4e;
+  --text-mid:     #4a4e82;
+  --text-light:   #8589b0;
+  --border:       #dde0f5;
+  --bg:           #f5f6ff;
+  --white:        #ffffff;
+  --success:      #18a86b;
+  --error:        #e03b4f;
+  --shadow-sm:    0 2px 8px rgba(46,49,146,0.08);
+  --shadow-md:    0 6px 24px rgba(46,49,146,0.12);
+  --shadow-lg:    0 12px 40px rgba(46,49,146,0.16);
+  --radius:       10px;
+}
+
 body {
-  margin: 0;
-  font-family: Arial;
-  background: #0b1220;
-  color: #fff;
+  font-family: 'Poppins', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
 }
-.container {
-  max-width: 600px;
-  margin: 40px auto;
-  padding: 20px;
-  background: #121a2f;
-  border-radius: 10px;
+
+/* ── Top bar ── */
+.topbar {
+  background: var(--primary);
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-h2 { text-align: center; color: #f4c542; }
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar-logo {
+  width: 36px; height: 36px;
+  background: var(--white);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+.topbar-name {
+  color: var(--white);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+.topbar-name span {
+  color: var(--accent);
+}
+.topbar-date {
+  color: rgba(255,255,255,0.65);
+  font-size: 12px;
+  font-weight: 300;
+}
+
+/* ── Page hero strip ── */
+.hero {
+  background: linear-gradient(135deg, var(--primary) 0%, #3d42c8 100%);
+  padding: 12px 24px 50px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  right: -60px; top: -60px;
+  width: 260px; height: 260px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.05);
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  left: -40px; bottom: -80px;
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.04);
+}
+.hero h1 {
+  color: var(--accent);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  position: relative; z-index: 1;
+}
+.hero p {
+  color: rgba(255,255,255,0.72);
+  font-size: 13px;
+  font-weight: 300;
+  margin-top: 6px;
+  position: relative; z-index: 1;
+}
+.hero-badge {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--primary-dark);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 4px 12px;
+  border-radius: 20px;
+  margin-bottom: 12px;
+  position: relative; z-index: 1;
+}
+
+/* ── Main card (pulled up over hero) ── */
+.page-body {
+  max-width: 580px;
+  margin: -32px auto 40px;
+  padding: 0 16px;
+  position: relative;
+  z-index: 2;
+}
+
+.card {
+  background: var(--white);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+/* ── Section header inside card ── */
+.section-head {
+  background: var(--primary-bg);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.section-head-icon {
+  width: 26px; height: 26px;
+  background: var(--primary);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.section-head-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+/* ── Form body ── */
+.form-body {
+  padding: 10px 16px;
+}
+
+.field {
+  margin-bottom: 4px;
+}
+
+label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mid);
+  margin-bottom: 6px;
+  letter-spacing: 0.2px;
+}
+
 input, select, textarea {
   width: 100%;
-  padding: 12px;
-  margin-top: 8px;
-  margin-bottom: 16px;
-  border-radius: 6px;
-  border: 1px solid #333;
-  background: #1e2a45;
-  color: #fff;
-  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  color: var(--text);
+  font-family: 'Poppins', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
 }
-input.error, select.error, textarea.error { border: 1px solid red; }
-.row { display: flex; gap: 10px; }
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(46,49,146,0.1);
+}
+
+input:hover:not(:focus):not([readonly]),
+select:hover:not(:focus),
+textarea:hover:not(:focus) {
+  border-color: #a0a4d4;
+}
+
+select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%232e3192' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 38px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+select option { color: var(--text); }
+
+input[readonly] {
+  background: #f8f9ff;
+  color: var(--text-light);
+  cursor: default;
+  border-color: #eaecf8;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 88px;
+  line-height: 1.65;
+}
+
+input.error, select.error, textarea.error {
+  border-color: var(--error) !important;
+  box-shadow: 0 0 0 3px rgba(224,59,79,0.1);
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+}
 .row > * { flex: 1; min-width: 0; }
-button { padding: 12px; border: none; border-radius: 6px; cursor: pointer; }
-.detect-btn { background: #444; color: #fff; white-space: nowrap; margin-bottom: 10px;}
-.submit-btn { width: 100%; background: #f4c542; color: #000; font-weight: bold; margin-top: 8px; }
-.submit-btn:disabled { background: #a8893a; cursor: not-allowed; }
-#map { height: 200px; border-radius: 8px; margin-bottom: 16px; display: none; }
-.success { display: none; text-align: center; margin-top: 20px; color: #4caf50; font-size: 18px; animation: fadeIn 0.6s ease; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.location-wrapper { position: relative; flex: 1; min-width: 0; }
-.location-wrapper input { padding-right: 28px; }
-#clearLocation {
-  position: absolute; right: 10px; top: 50%; transform: translateY(-60%);
-  cursor: pointer; color: #aaa; font-size: 14px; display: none; line-height: 1;
+
+/* ── Location row ── */
+.location-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
 }
-#clearLocation:hover { color: #fff; }
-.loading { color: #aaa; font-size: 13px; text-align: center; margin-bottom: 8px; }
+.location-wrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+#clearLocation {
+  position: absolute;
+  right: 12px; top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  color: var(--text-light);
+  font-size: 12px;
+  display: none;
+  transition: color 0.2s;
+  line-height: 1;
+}
+#clearLocation:hover { color: var(--error); }
+
+/* ── Detect button ── */
+.detect-btn {
+  padding: 11px 16px;
+  background: var(--primary-bg);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--primary);
+  font-family: 'Poppins', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+}
+.detect-btn:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+.detect-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ── Map ── */
+#map {
+  height: 190px;
+  margin-top: 10px;
+  border-radius: var(--radius);
+  display: none;
+  border: 1.5px solid var(--border);
+  overflow: hidden;
+}
+
+/* ── Divider ── */
+.divider { height: 1px; background: var(--border); margin: 4px 0 20px; }
+
+/* ── Submit button ── */
+.submit-wrap {
+  padding: 20px 24px 24px;
+  background: var(--white);
+  border-top: 1px solid var(--border);
+}
+
+.submit-btn {
+  width: 100%;
+  padding: 14px;
+  background: var(--primary);
+  border: none;
+  border-radius: var(--radius);
+  color: var(--white);
+  font-family: 'Poppins', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+  box-shadow: 0 4px 14px rgba(46,49,146,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.submit-btn:hover:not(:disabled) {
+  background: var(--primary-dark);
+  box-shadow: 0 6px 20px rgba(46,49,146,0.4);
+  transform: translateY(-1px);
+}
+.submit-btn:active:not(:disabled) { transform: translateY(0); }
+.submit-btn:disabled {
+  background: #a0a4c8;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.submit-btn svg { width: 16px; height: 16px; }
+
+/* ── Loading ── */
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-light);
+  padding: 16px 24px 4px;
+}
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+/* ── Success ── */
+.success {
+  display: none;
+  margin: 12px 0 0;
+  padding: 13px 16px;
+  background: #edfaf4;
+  border: 1.5px solid #a8e8cc;
+  border-radius: var(--radius);
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  animation: fadeUp 0.4s ease both;
+}
+
+/* ── Footer strip ── */
+.footer {
+  text-align: center;
+  padding: 0 0 32px;
+  color: var(--text-light);
+  font-size: 11px;
+  font-weight: 300;
+}
+
+/* ── Animations ── */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 </style>
 </head>
 <body>
 
-<div class="container">
-  <h2>WorkLogs</h2>
-
-  <div class="loading" id="loadingMsg">⏳ Loading employees &amp; projects...</div>
-
-  <select id="empId"><option value="">Select Employee ID</option></select>
-  <input type="text" id="name" placeholder="Employee Name" readonly>
-  <select id="project"><option value="">Select Project</option></select>
-
-  <div class="row">
-    <input type="date" id="date">
-    <input type="time" id="time" step="60">
+<!-- Top Bar -->
+<div class="topbar">
+  <div class="topbar-brand">
+    <div class="topbar-logo">📋</div>
+    <div class="topbar-name">Work<span>Logs</span></div>
   </div>
+  <div class="topbar-date" id="todayDate"></div>
+</div>
 
-  <textarea id="task" placeholder="Task description" rows="3"></textarea>
+<!-- Hero -->
+<div class="hero">
+  <!-- <div class="hero-badge">Employee Portal</div> -->
+  <h1>Daily Task Submission</h1>
+  <p>Log your work activity and location for the day</p>
+</div>
 
-  <div class="row" style="align-items: center;justify-content: center;">
-    <div class="location-wrapper">
-      <input type="text" id="location" placeholder="Location" readonly>
-      <span id="clearLocation" onclick="clearLocation()">✖</span>
+<!-- Page Body -->
+<div class="page-body">
+
+  <div class="card">
+
+    <!-- Loading -->
+    <div class="loading" id="loadingMsg">
+      <div class="spinner"></div>
+      Loading Data...
     </div>
-    <button class="detect-btn" onclick="getLocation()">Detect</button>
+
+    <!-- Section: Employee Info -->
+    <div class="section-head">
+      <div class="section-head-icon">👤</div>
+      <div class="section-head-title">Employee Information</div>
+    </div>
+    <div class="form-body">
+      <div class="row">
+        <div class="field">
+          <label>Employee ID</label>
+          <select id="empId"><option value="">Select ID</option></select>
+        </div>
+        <div class="field">
+          <label>Employee Name</label>
+          <input type="text" id="name" placeholder="Auto-filled" readonly>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section: Project & Schedule -->
+    <div class="section-head">
+      <div class="section-head-icon">📁</div>
+      <div class="section-head-title">Project & Schedule</div>
+    </div>
+    <div class="form-body">
+      <div class="field">
+        <label>Project</label>
+        <select id="project"><option value="">Select Project</option></select>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label>Date</label>
+          <input type="date" id="date">
+        </div>
+        <div class="field">
+          <label>Time</label>
+          <input type="time" id="time" step="60">
+        </div>
+      </div>
+    </div>
+
+    <!-- Section: Task -->
+    <div class="section-head">
+      <div class="section-head-icon">✏️</div>
+      <div class="section-head-title">Task Description</div>
+    </div>
+    <div class="form-body">
+      <div class="field">
+        <label>What did you work on today?</label>
+        <textarea id="task" placeholder="Describe your tasks, meetings, progress..." rows="3"></textarea>
+      </div>
+    </div>
+
+    <!-- Section: Location -->
+    <div class="section-head">
+      <div class="section-head-icon">📍</div>
+      <div class="section-head-title">Location</div>
+    </div>
+    <div class="form-body">
+      <div class="location-row">
+        <div class="location-wrapper">
+          <label>Coordinates</label>
+          <input type="text" id="location" placeholder="Click Detect to capture your location" readonly>
+          <span id="clearLocation" onclick="clearLocation()">✖</span>
+        </div>
+        <div>
+          <label style="visibility:hidden;">x</label>
+          <button class="detect-btn" onclick="getLocation()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+            </svg>
+            Detect
+          </button>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <!-- Submit -->
+    <div class="submit-wrap">
+      <button class="submit-btn" id="submitBtn" onclick="submitForm()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/>
+        </svg>
+        Submit Task
+      </button>
+      <div class="success" id="successMsg">✅ Task submitted successfully!</div>
+    </div>
+
   </div>
 
-  <div id="map"></div>
-
-  <button class="submit-btn" id="submitBtn" onclick="submitForm()">Submit Task</button>
-  <div class="success" id="successMsg">✅ Task submitted successfully!</div>
+  <div class="footer" style="margin-top:16px;">Powered by WorkLogs &nbsp;·&nbsp; © 2026</div>
 </div>
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script>
-  
+// Today's date in topbar
+const d = new Date();
+document.getElementById("todayDate").textContent = d.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+
 const BASE_URL = "https://script.google.com/macros/s/AKfycbxfuG3Ye3eai9RZ66ZOfhJTfcweek_WgrAGALS3EdeU-bHrTGey9BhcMcxMZ8IUK1vo/exec";
 
 let map, marker;
@@ -114,9 +559,9 @@ fetch(BASE_URL + "?type=Employees")
       seenEmp.add(row.empId);
 
       const opt = document.createElement("option");
-      opt.value        = row.empId;   // ✅ "empId" — matches your JSON
+      opt.value        = row.empId;
       opt.textContent  = row.empId;
-      opt.dataset.name = row.name;    // ✅ "name" — matches your JSON
+      opt.dataset.name = row.name;
       empSelect.appendChild(opt);
     });
 
@@ -127,7 +572,7 @@ fetch(BASE_URL + "?type=Employees")
       seenProj.add(row.projectName);
 
       const opt = document.createElement("option");
-      opt.value       = row.projectName; // ✅ "projectName" — matches your JSON
+      opt.value       = row.projectName;
       opt.textContent = row.projectName;
       projSelect.appendChild(opt);
     });
@@ -240,16 +685,16 @@ async function submitForm() {
   };
 
   function convertTo12Hour(time24) {
-  if (!time24) return "";
-  const [hourStr, minute] = time24.split(":");
-  let hour = parseInt(hourStr);
-  const ampm = hour >= 12 ? "PM" : "AM";
-  hour = hour % 12 || 12;
-  return `${hour}:${minute} ${ampm}`;
-}
+    if (!time24) return "";
+    const [hourStr, minute] = time24.split(":");
+    let hour = parseInt(hourStr);
+    const ampm = hour >= 12 ? "PM" : "AM";
+    hour = hour % 12 || 12;
+    return `${hour}:${minute} ${ampm}`;
+  }
 
   const btn = document.getElementById("submitBtn");
-  btn.textContent = "Saving...";
+  btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> Saving...`;
   btn.disabled = true;
 
   fetch(BASE_URL, {
@@ -263,12 +708,12 @@ async function submitForm() {
     } else {
       document.getElementById("successMsg").style.display = "block";
     }
-    btn.textContent = "Submit Task";
+    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg> Submit Task`;
     btn.disabled = false;
   })
   .catch(() => {
     alert("Error saving data ❌");
-    btn.textContent = "Submit Task";
+    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg> Submit Task`;
     btn.disabled = false;
   });
 }
