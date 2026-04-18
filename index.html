@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkLogs</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+<style>
+body {
+  margin: 0;
+  font-family: Arial;
+  background: #0b1220;
+  color: #fff;
+}
+.container {
+  max-width: 600px;
+  margin: 40px auto;
+  padding: 20px;
+  background: #121a2f;
+  border-radius: 10px;
+}
+h2 { text-align: center; color: #f4c542; }
+input, select, textarea {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  margin-bottom: 16px;
+  border-radius: 6px;
+  border: 1px solid #333;
+  background: #1e2a45;
+  color: #fff;
+  box-sizing: border-box;
+}
+input.error, select.error, textarea.error { border: 1px solid red; }
+.row { display: flex; gap: 10px; }
+.row > * { flex: 1; min-width: 0; }
+button { padding: 12px; border: none; border-radius: 6px; cursor: pointer; }
+.detect-btn { background: #444; color: #fff; white-space: nowrap; margin-bottom: 10px;}
+.submit-btn { width: 100%; background: #f4c542; color: #000; font-weight: bold; margin-top: 8px; }
+.submit-btn:disabled { background: #a8893a; cursor: not-allowed; }
+#map { height: 200px; border-radius: 8px; margin-bottom: 16px; display: none; }
+.success { display: none; text-align: center; margin-top: 20px; color: #4caf50; font-size: 18px; animation: fadeIn 0.6s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.location-wrapper { position: relative; flex: 1; min-width: 0; }
+.location-wrapper input { padding-right: 28px; }
+#clearLocation {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-60%);
+  cursor: pointer; color: #aaa; font-size: 14px; display: none; line-height: 1;
+}
+#clearLocation:hover { color: #fff; }
+.loading { color: #aaa; font-size: 13px; text-align: center; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>WorkLogs</h2>
+
+  <div class="loading" id="loadingMsg">⏳ Loading employees &amp; projects...</div>
+
+  <select id="empId"><option value="">Select Employee ID</option></select>
+  <input type="text" id="name" placeholder="Employee Name" readonly>
+  <select id="project"><option value="">Select Project</option></select>
+
+  <div class="row">
+    <input type="date" id="date">
+    <input type="time" id="time" step="60">
+  </div>
+
+  <textarea id="task" placeholder="Task description" rows="3"></textarea>
+
+  <div class="row" style="align-items: center;justify-content: center;">
+    <div class="location-wrapper">
+      <input type="text" id="location" placeholder="Location" readonly>
+      <span id="clearLocation" onclick="clearLocation()">✖</span>
+    </div>
+    <button class="detect-btn" onclick="getLocation()">Detect</button>
+  </div>
+
+  <div id="map"></div>
+
+  <button class="submit-btn" id="submitBtn" onclick="submitForm()">Submit Task</button>
+  <div class="success" id="successMsg">✅ Task submitted successfully!</div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+  
+const BASE_URL = "https://script.google.com/macros/s/AKfycbxfuG3Ye3eai9RZ66ZOfhJTfcweek_WgrAGALS3EdeU-bHrTGey9BhcMcxMZ8IUK1vo/exec";
+
+let map, marker;
+const empSelect  = document.getElementById("empId");
+const projSelect = document.getElementById("project");
+const loadingMsg = document.getElementById("loadingMsg");
+
+// ── Load data ──────────────────────────────────────────────────
+// Your JSON keys are: empId, name, projectName
+fetch(BASE_URL + "?type=Employees")
+  .then(res => res.json())
+  .then(data => {
+    loadingMsg.style.display = "none";
+
+    if (data.error) {
+      console.error("Sheet error:", data.error);
+      loadingMsg.textContent = "⚠️ " + data.error;
+      loadingMsg.style.display = "block";
+      return;
+    }
+
+    // ── Employees (deduplicated) ───────────────────────────────
+    const seenEmp = new Set();
+    data.forEach(row => {
+      if (!row.empId || seenEmp.has(row.empId)) return;
+      seenEmp.add(row.empId);
+
+      const opt = document.createElement("option");
+      opt.value        = row.empId;   // ✅ "empId" — matches your JSON
+      opt.textContent  = row.empId;
+      opt.dataset.name = row.name;    // ✅ "name" — matches your JSON
+      empSelect.appendChild(opt);
+    });
+
+    // ── Projects (deduplicated, from same sheet) ───────────────
+    const seenProj = new Set();
+    data.forEach(row => {
+      if (!row.projectName || seenProj.has(row.projectName)) return;
+      seenProj.add(row.projectName);
+
+      const opt = document.createElement("option");
+      opt.value       = row.projectName; // ✅ "projectName" — matches your JSON
+      opt.textContent = row.projectName;
+      projSelect.appendChild(opt);
+    });
+  })
+  .catch(err => {
+    loadingMsg.textContent = "⚠️ Could not load data. Check your Apps Script URL.";
+    console.error(err);
+  });
+
+// ── Auto-fill name on employee select ──────────────────────────
+empSelect.addEventListener("change", function () {
+  const selected = this.options[this.selectedIndex];
+  document.getElementById("name").value = selected.dataset.name || "";
+});
+
+// ── Map / Geolocation ──────────────────────────────────────────
+function getLocation() {
+  if (!navigator.geolocation) { alert("Geolocation not supported."); return; }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      document.getElementById("location").value = lat + ", " + lng;
+      document.getElementById("clearLocation").style.display = "block";
+
+      const mapEl = document.getElementById("map");
+      mapEl.style.display = "block";
+
+      if (!map) {
+        map = L.map("map").setView([lat, lng], 14);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap contributors"
+        }).addTo(map);
+      } else {
+        map.setView([lat, lng], 14);
+      }
+
+      if (marker) marker.remove();
+      marker = L.marker([lat, lng]).addTo(map);
+    },
+    () => alert("Location permission denied ❌"),
+    { enableHighAccuracy: true }
+  );
+}
+
+function clearLocation() {
+  document.getElementById("location").value = "";
+  document.getElementById("clearLocation").style.display = "none";
+  if (marker) { marker.remove(); marker = null; }
+  document.getElementById("map").style.display = "none";
+}
+
+// ── Validation ─────────────────────────────────────────────────
+function validate() {
+  const fields = ["empId", "project", "date", "time", "task"];
+  let valid = true;
+  fields.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el.value.trim()) { el.classList.add("error"); valid = false; }
+    else el.classList.remove("error");
+  });
+  return valid;
+}
+
+// ── Reverse Geocoding ──────────────────────────────────────────
+async function getLocationDetails(lat, lng) {
+  try {
+    const res  = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`);
+    const data = await res.json();
+    const address = data.display_name || "";
+    const parts   = address.split(",");
+    return {
+      fullAddress: address,
+      area: parts[0]?.trim() || "",
+      city: address.includes("Pune") ? "Pune" : (parts[parts.length - 3]?.trim() || "")
+    };
+  } catch {
+    return { fullAddress: "", area: "", city: "" };
+  }
+}
+
+// ── Submit ─────────────────────────────────────────────────────
+async function submitForm() {
+  if (!validate()) return;
+
+  const locationVal = document.getElementById("location").value;
+  let lat = null, lng = null;
+  let locationDetails = { fullAddress: "", area: "", city: "" };
+
+  if (locationVal) {
+    [lat, lng] = locationVal.split(",").map(s => parseFloat(s.trim()));
+    locationDetails = await getLocationDetails(lat, lng);
+  }
+
+  // Payload keys match your Apps Script doPost expectations
+  const payload = {
+    empId:       empSelect.value,
+    name:        document.getElementById("name").value,
+    projectName: projSelect.value,
+    date:        document.getElementById("date").value,
+    time: convertTo12Hour(document.getElementById("time").value),
+    task:        document.getElementById("task").value,
+    latitude:    lat    || "",
+    longitude:   lng    || "",
+    fullAddress: locationDetails.fullAddress,
+    area:        locationDetails.area,
+    city:        locationDetails.city
+  };
+
+  function convertTo12Hour(time24) {
+  if (!time24) return "";
+  const [hourStr, minute] = time24.split(":");
+  let hour = parseInt(hourStr);
+  const ampm = hour >= 12 ? "PM" : "AM";
+  hour = hour % 12 || 12;
+  return `${hour}:${minute} ${ampm}`;
+}
+
+  const btn = document.getElementById("submitBtn");
+  btn.textContent = "Saving...";
+  btn.disabled = true;
+
+  fetch(BASE_URL, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  })
+  .then(res => res.json())
+  .then(result => {
+    if (result.error) {
+      alert("Server error: " + result.error);
+    } else {
+      document.getElementById("successMsg").style.display = "block";
+    }
+    btn.textContent = "Submit Task";
+    btn.disabled = false;
+  })
+  .catch(() => {
+    alert("Error saving data ❌");
+    btn.textContent = "Submit Task";
+    btn.disabled = false;
+  });
+}
+</script>
+</body>
+</html>
