@@ -428,7 +428,7 @@ input.error, select.error, textarea.error {
     <!-- Loading -->
     <div class="loading" id="loadingMsg">
       <div class="spinner"></div>
-      Loading Data...
+      Loading...
     </div>
 
     <!-- Section: Employee Info -->
@@ -707,6 +707,11 @@ async function submitForm() {
       alert("Server error: " + result.error);
     } else {
       document.getElementById("successMsg").style.display = "block";
+      resetForm(); // Reset form
+      // Hide success message after 3 seconds
+      setTimeout(() => {
+        document.getElementById("successMsg").style.display = "none";
+      }, 3000);
     }
     btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg> Submit Task`;
     btn.disabled = false;
@@ -717,6 +722,19 @@ async function submitForm() {
     btn.disabled = false;
   });
 }
+
+ // ── Reset Form ─────────────────────────────────────────────
+ function resetForm() {
+      empSelect.value = "";
+      document.getElementById("name").value = "";
+      projSelect.value = "";
+      document.getElementById("date").value = "";
+      document.getElementById("time").value = "";
+      document.getElementById("task").value = "";
+      clearLocation();
+      document.querySelectorAll(".error").forEach(el => el.classList.remove("error"));
+    }
+
 </script>
 </body>
 </html>
