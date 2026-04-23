@@ -6,6 +6,29 @@
 <title>WorkLogs</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
+  import { getDatabase, ref, push } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
+  
+  const firebaseConfig = {
+    apiKey: "AIzaSyBc2BjLFv8NAFfwQK0ZZ2U_q_DFQyd3_ms",
+    authDomain: "worklogs-60517.firebaseapp.com",
+    databaseURL: "https://worklogs-60517-default-rtdb.firebaseio.com",
+    projectId: "worklogs-60517",
+    storageBucket: "worklogs-60517.firebasestorage.app",
+    messagingSenderId: "837310675442",
+    appId: "1:837310675442:web:17d2bcb2f779bcaa80936b"
+  };
+  
+  // Initialize
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  
+  // 🔥 Make db global
+  window.db = db;
+  window.dbRef = ref;
+  window.dbPush = push;
+  </script>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -532,7 +555,6 @@ input.error, select.error, textarea.error {
 const d = new Date();
 document.getElementById("todayDate").textContent = d.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
 
-const BASE_URL = "https://script.google.com/macros/s/AKfycbxfuG3Ye3eai9RZ66ZOfhJTfcweek_WgrAGALS3EdeU-bHrTGey9BhcMcxMZ8IUK1vo/exec";
 
 let map, marker;
 const empSelect  = document.getElementById("empId");
@@ -540,49 +562,6 @@ const projSelect = document.getElementById("project");
 const loadingMsg = document.getElementById("loadingMsg");
 
 // ── Load data ──────────────────────────────────────────────────
-// Your JSON keys are: empId, name, projectName
-fetch(BASE_URL + "?type=Employees")
-  .then(res => res.json())
-  .then(data => {
-    loadingMsg.style.display = "none";
-
-    if (data.error) {
-      console.error("Sheet error:", data.error);
-      loadingMsg.textContent = "⚠️ " + data.error;
-      loadingMsg.style.display = "block";
-      return;
-    }
-
-    // ── Employees (deduplicated) ───────────────────────────────
-    const seenEmp = new Set();
-    data.forEach(row => {
-      if (!row.empId || seenEmp.has(row.empId)) return;
-      seenEmp.add(row.empId);
-
-      const opt = document.createElement("option");
-      opt.value        = row.empId;
-      opt.textContent  = row.empId;
-      opt.dataset.name = row.name;
-      empSelect.appendChild(opt);
-    });
-
-    // ── Projects (deduplicated, from same sheet) ───────────────
-    const seenProj = new Set();
-    data.forEach(row => {
-      if (!row.projectName || seenProj.has(row.projectName)) return;
-      seenProj.add(row.projectName);
-
-      const opt = document.createElement("option");
-      opt.value       = row.projectName;
-      opt.textContent = row.projectName;
-      projSelect.appendChild(opt);
-    });
-  })
-  .catch(err => {
-    loadingMsg.textContent = "⚠️ Could not load data. Check your Apps Script URL.";
-    console.error(err);
-  });
-
 // ── Auto-fill name on employee select ──────────────────────────
 empSelect.addEventListener("change", function () {
   const selected = this.options[this.selectedIndex];
@@ -698,31 +677,26 @@ async function submitForm() {
   btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> Saving...`;
   btn.disabled = true;
 
-  fetch(BASE_URL, {
-    method: "POST",
-    body: JSON.stringify(payload)
+  const tasksRef = window.dbRef(window.db, "tasks");
+
+window.dbPush(tasksRef, payload)
+  .then(() => {
+    document.getElementById("successMsg").style.display = "block";
+    resetForm();
+
+    setTimeout(() => {
+      document.getElementById("successMsg").style.display = "none";
+    }, 3000);
   })
-  .then(res => res.json())
-  .then(result => {
-    if (result.error) {
-      alert("Server error: " + result.error);
-    } else {
-      document.getElementById("successMsg").style.display = "block";
-      resetForm(); // Reset form
-      // Hide success message after 3 seconds
-      setTimeout(() => {
-        document.getElementById("successMsg").style.display = "none";
-      }, 3000);
-    }
-    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg> Submit Task`;
-    btn.disabled = false;
-  })
-  .catch(() => {
+  .catch((error) => {
+    console.error(error);
     alert("Error saving data ❌");
-    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/></svg> Submit Task`;
+  })
+  .finally(() => {
+    btn.innerHTML = `Submit Task`;
     btn.disabled = false;
   });
-}
+  }
 
  // ── Reset Form ─────────────────────────────────────────────
  function resetForm() {
