@@ -6,30 +6,46 @@
 <title>WorkLogs</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- ── Firebase SDK ── -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-app.js";
-  import { getDatabase, ref, push } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
-  
+  import {
+    getDatabase,
+    ref,
+    push,
+    get,
+    child
+  } from "https://www.gstatic.com/firebasejs/12.12.1/firebase-database.js";
+
   const firebaseConfig = {
-    apiKey: "AIzaSyBc2BjLFv8NAFfwQK0ZZ2U_q_DFQyd3_ms",
-    authDomain: "worklogs-60517.firebaseapp.com",
-    databaseURL: "https://worklogs-60517-default-rtdb.firebaseio.com",
-    projectId: "worklogs-60517",
-    storageBucket: "worklogs-60517.firebasestorage.app",
+    apiKey:            "AIzaSyBc2BjLFv8NAFfwQK0ZZ2U_q_DFQyd3_ms",
+    authDomain:        "worklogs-60517.firebaseapp.com",
+    databaseURL:       "https://worklogs-60517-default-rtdb.firebaseio.com",
+    projectId:         "worklogs-60517",
+    storageBucket:     "worklogs-60517.firebasestorage.app",
     messagingSenderId: "837310675442",
-    appId: "1:837310675442:web:17d2bcb2f779bcaa80936b"
+    appId:             "1:837310675442:web:17d2bcb2f779bcaa80936b"
   };
-  
-  // Initialize
+
   const app = initializeApp(firebaseConfig);
-  const db = getDatabase(app);
-  
-  // 🔥 Make db global
-  window.db = db;
-  window.dbRef = ref;
-  window.dbPush = push;
-  </script>
+  const db  = getDatabase(app);
+
+  /* ── Expose to global scope so plain <script> can access ── */
+  window._db     = db;
+  window._ref    = ref;
+  window._push   = push;
+  window._get    = get;
+  window._child  = child;
+
+  /* ── Signal that Firebase is ready ── */
+  window.dispatchEvent(new Event("firebaseReady"));
+</script>
+
 <style>
+/* ─────────────────────────────────────────────
+   RESET & TOKENS
+───────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
@@ -46,9 +62,9 @@
   --white:        #ffffff;
   --success:      #18a86b;
   --error:        #e03b4f;
-  --shadow-sm:    0 2px 8px rgba(46,49,146,0.08);
-  --shadow-md:    0 6px 24px rgba(46,49,146,0.12);
-  --shadow-lg:    0 12px 40px rgba(46,49,146,0.16);
+  --shadow-sm:    0 2px 8px  rgba(46,49,146,.08);
+  --shadow-md:    0 6px 24px rgba(46,49,146,.12);
+  --shadow-lg:    0 12px 40px rgba(46,49,146,.16);
   --radius:       10px;
 }
 
@@ -59,7 +75,65 @@ body {
   min-height: 100vh;
 }
 
-/* ── Top bar ── */
+/* ─────────────────────────────────────────────
+   FULL-PAGE LOADER OVERLAY
+───────────────────────────────────────────── */
+#pageLoader {
+  position: fixed;
+  inset: 0;
+  background: var(--primary);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  transition: opacity .4s ease, visibility .4s ease;
+}
+#pageLoader.hide {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.loader-logo {
+  width: 56px; height: 56px;
+  background: rgba(255,255,255,.12);
+  border-radius: 14px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.loader-title {
+  color: var(--white);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .5px;
+}
+.loader-title span { color: var(--accent); }
+.loader-bar-wrap {
+  width: 160px;
+  height: 4px;
+  background: rgba(255,255,255,.18);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.loader-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: 4px;
+  animation: barFill 1.6s ease-in-out forwards;
+}
+.loader-msg {
+  color: rgba(255,255,255,.6);
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: .3px;
+}
+
+/* ─────────────────────────────────────────────
+   TOP BAR
+───────────────────────────────────────────── */
 .topbar {
   background: var(--primary);
   padding: 10px 24px;
@@ -67,11 +141,7 @@ body {
   align-items: center;
   justify-content: space-between;
 }
-.topbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+.topbar-brand { display: flex; align-items: center; gap: 10px; }
 .topbar-logo {
   width: 36px; height: 36px;
   background: var(--white);
@@ -79,22 +149,13 @@ body {
   display: flex; align-items: center; justify-content: center;
   font-size: 18px;
 }
-.topbar-name {
-  color: var(--white);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-}
-.topbar-name span {
-  color: var(--accent);
-}
-.topbar-date {
-  color: rgba(255,255,255,0.65);
-  font-size: 12px;
-  font-weight: 300;
-}
+.topbar-name { color: var(--white); font-size: 17px; font-weight: 600; letter-spacing: .3px; }
+.topbar-name span { color: var(--accent); }
+.topbar-date { color: rgba(255,255,255,.65); font-size: 12px; font-weight: 300; }
 
-/* ── Page hero strip ── */
+/* ─────────────────────────────────────────────
+   HERO
+───────────────────────────────────────────── */
 .hero {
   background: linear-gradient(135deg, var(--primary) 0%, #3d42c8 100%);
   padding: 12px 24px 50px;
@@ -104,57 +165,38 @@ body {
 }
 .hero::before {
   content: '';
-  position: absolute;
-  right: -60px; top: -60px;
+  position: absolute; right: -60px; top: -60px;
   width: 260px; height: 260px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.05);
+  background: rgba(255,255,255,.05);
 }
 .hero::after {
   content: '';
-  position: absolute;
-  left: -40px; bottom: -80px;
+  position: absolute; left: -40px; bottom: -80px;
   width: 200px; height: 200px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.04);
+  background: rgba(255,255,255,.04);
 }
 .hero h1 {
   color: var(--accent);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
+  font-size: 22px; font-weight: 700; letter-spacing: .2px;
   position: relative; z-index: 1;
 }
 .hero p {
-  color: rgba(255,255,255,0.72);
-  font-size: 13px;
-  font-weight: 300;
-  margin-top: 6px;
-  position: relative; z-index: 1;
-}
-.hero-badge {
-  display: inline-block;
-  background: var(--accent);
-  color: var(--primary-dark);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  padding: 4px 12px;
-  border-radius: 20px;
-  margin-bottom: 12px;
+  color: rgba(255,255,255,.72);
+  font-size: 13px; font-weight: 300; margin-top: 6px;
   position: relative; z-index: 1;
 }
 
-/* ── Main card (pulled up over hero) ── */
+/* ─────────────────────────────────────────────
+   MAIN CARD
+───────────────────────────────────────────── */
 .page-body {
   max-width: 580px;
   margin: -32px auto 40px;
   padding: 0 16px;
-  position: relative;
-  z-index: 2;
+  position: relative; z-index: 2;
 }
-
 .card {
   background: var(--white);
   border-radius: 16px;
@@ -162,47 +204,89 @@ body {
   overflow: hidden;
 }
 
-/* ── Section header inside card ── */
+/* ── Inline card loader (shown while dropdowns load) ── */
+.card-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 24px;
+  color: var(--text-light);
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--primary-bg);
+}
+.card-loader.hidden { display: none; }
+.spinner-sm {
+  width: 14px; height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+  flex-shrink: 0;
+}
+
+/* Error banner */
+.card-error {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  background: #fff5f5;
+  border-bottom: 1px solid #fcc;
+  color: var(--error);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.card-error.show { display: flex; }
+.card-error button {
+  margin-left: auto;
+  background: var(--error);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: 'Poppins', sans-serif;
+  cursor: pointer;
+}
+
+/* ─────────────────────────────────────────────
+   SECTION HEADERS
+───────────────────────────────────────────── */
 .section-head {
   background: var(--primary-bg);
   border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: flex; align-items: center; gap: 8px;
 }
 .section-head-icon {
   width: 26px; height: 26px;
   background: var(--primary);
   border-radius: 6px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 13px;
-  flex-shrink: 0;
+  font-size: 13px; flex-shrink: 0;
 }
 .section-head-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12px; font-weight: 600;
   color: var(--primary);
-  letter-spacing: 0.8px;
+  letter-spacing: .8px;
   text-transform: uppercase;
 }
 
-/* ── Form body ── */
-.form-body {
-  padding: 10px 16px;
-}
-
-.field {
-  margin-bottom: 4px;
-}
+/* ─────────────────────────────────────────────
+   FORM
+───────────────────────────────────────────── */
+.form-body { padding: 14px 16px; }
+.field { margin-bottom: 4px; }
 
 label {
   display: block;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12px; font-weight: 500;
   color: var(--text-mid);
-  margin-bottom: 6px;
-  letter-spacing: 0.2px;
+  margin-bottom: 6px; letter-spacing: .2px;
 }
 
 input, select, textarea {
@@ -213,24 +297,18 @@ input, select, textarea {
   background: var(--white);
   color: var(--text);
   font-family: 'Poppins', sans-serif;
-  font-size: 13px;
-  font-weight: 400;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  font-size: 13px; font-weight: 400;
+  transition: border-color .2s, box-shadow .2s;
   outline: none;
-  appearance: none;
-  -webkit-appearance: none;
+  appearance: none; -webkit-appearance: none;
 }
-
 input:focus, select:focus, textarea:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(46,49,146,0.1);
+  box-shadow: 0 0 0 3px rgba(46,49,146,.1);
 }
-
 input:hover:not(:focus):not([readonly]),
 select:hover:not(:focus),
-textarea:hover:not(:focus) {
-  border-color: #a0a4d4;
-}
+textarea:hover:not(:focus) { border-color: #a0a4d4; }
 
 select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%232e3192' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
@@ -238,10 +316,12 @@ select {
   background-position: right 14px center;
   padding-right: 38px;
   cursor: pointer;
-  color: var(--text);
 }
-
-select option { color: var(--text); }
+select:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+  background-color: #f8f9ff;
+}
 
 input[readonly] {
   background: #f8f9ff;
@@ -250,55 +330,33 @@ input[readonly] {
   border-color: #eaecf8;
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="time"]::-webkit-calendar-picker-indicator {
-  opacity: 0.5;
-  cursor: pointer;
-}
-
-textarea {
-  resize: vertical;
-  min-height: 88px;
-  line-height: 1.65;
-}
+textarea { resize: vertical; min-height: 88px; line-height: 1.65; }
 
 input.error, select.error, textarea.error {
   border-color: var(--error) !important;
-  box-shadow: 0 0 0 3px rgba(224,59,79,0.1);
+  box-shadow: 0 0 0 3px rgba(224,59,79,.1);
 }
 
-.row {
-  display: flex;
-  gap: 12px;
-}
+.row { display: flex; gap: 12px; }
 .row > * { flex: 1; min-width: 0; }
 
-/* ── Location row ── */
-.location-row {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-}
-.location-wrapper {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
+/* ─────────────────────────────────────────────
+   LOCATION
+───────────────────────────────────────────── */
+.location-row { display: flex; gap: 10px; align-items: flex-end; }
+.location-wrapper { position: relative; flex: 1; min-width: 0; }
 #clearLocation {
   position: absolute;
-  right: 12px; 
-  top: 65%;
+  right: 12px; top: 65%;
   transform: translateY(-50%);
   cursor: pointer;
   color: var(--text-light);
   font-size: 12px;
   display: none;
-  transition: color 0.2s;
-  line-height: 1;
+  transition: color .2s;
 }
 #clearLocation:hover { color: var(--error); }
 
-/* ── Detect button ── */
 .detect-btn {
   padding: 11px 16px;
   background: var(--primary-bg);
@@ -306,121 +364,90 @@ input.error, select.error, textarea.error {
   border-radius: var(--radius);
   color: var(--primary);
   font-family: 'Poppins', sans-serif;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12px; font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  transition: all 0.2s;
-  letter-spacing: 0.3px;
+  display: flex; align-items: center; gap: 5px;
+  transition: all .2s;
+  letter-spacing: .3px;
 }
 .detect-btn:hover {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--white);
-  box-shadow: var(--shadow-sm);
+  background: var(--primary); border-color: var(--primary);
+  color: var(--white); box-shadow: var(--shadow-sm);
 }
 .detect-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
 
-/* ── Map ── */
 #map {
-  height: 190px;
-  margin-top: 10px;
+  height: 190px; margin-top: 10px;
   border-radius: var(--radius);
   display: none;
   border: 1.5px solid var(--border);
   overflow: hidden;
 }
 
-/* ── Divider ── */
-.divider { height: 1px; background: var(--border); margin: 4px 0 20px; }
-
-/* ── Submit button ── */
+/* ─────────────────────────────────────────────
+   SUBMIT
+───────────────────────────────────────────── */
 .submit-wrap {
   padding: 20px 24px 24px;
   background: var(--white);
   border-top: 1px solid var(--border);
 }
-
 .submit-btn {
   width: 100%;
   padding: 14px;
   background: var(--primary);
-  border: none;
-  border-radius: var(--radius);
+  border: none; border-radius: var(--radius);
   color: var(--white);
   font-family: 'Poppins', sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
+  font-size: 14px; font-weight: 600; letter-spacing: .4px;
   cursor: pointer;
-  transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
-  box-shadow: 0 4px 14px rgba(46,49,146,0.3);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  transition: background .2s, box-shadow .2s, transform .15s;
+  box-shadow: 0 4px 14px rgba(46,49,146,.3);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
 }
 .submit-btn:hover:not(:disabled) {
   background: var(--primary-dark);
-  box-shadow: 0 6px 20px rgba(46,49,146,0.4);
+  box-shadow: 0 6px 20px rgba(46,49,146,.4);
   transform: translateY(-1px);
 }
 .submit-btn:active:not(:disabled) { transform: translateY(0); }
-.submit-btn:disabled {
-  background: #a0a4c8;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-.submit-btn svg { width: 16px; height: 16px; }
+.submit-btn:disabled { background: #a0a4c8; cursor: not-allowed; box-shadow: none; }
 
-/* ── Loading ── */
-.loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-light);
-  padding: 16px 24px 4px;
-}
-.spinner {
-  width: 14px; height: 14px;
-  border: 2px solid var(--border);
-  border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: spin 0.7s linear infinite;
-}
-
-/* ── Success ── */
-.success {
+.success-msg {
   display: none;
-  margin: 12px 0 0;
+  margin-top: 12px;
   padding: 13px 16px;
   background: #edfaf4;
   border: 1.5px solid #a8e8cc;
   border-radius: var(--radius);
   color: var(--success);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 13px; font-weight: 500;
   text-align: center;
-  animation: fadeUp 0.4s ease both;
+  animation: fadeUp .4s ease both;
+}
+.submit-btn svg {
+    width: 16px;
+    height: 16px;
 }
 
-/* ── Footer strip ── */
+/* ─────────────────────────────────────────────
+   FOOTER
+───────────────────────────────────────────── */
 .footer {
   text-align: center;
   padding: 0 0 32px;
   color: var(--text-light);
-  font-size: 11px;
-  font-weight: 300;
+  font-size: 11px; font-weight: 300;
 }
 
-/* ── Animations ── */
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes fadeUp {
+/* ─────────────────────────────────────────────
+   ANIMATIONS
+───────────────────────────────────────────── */
+@keyframes spin    { to { transform: rotate(360deg); } }
+@keyframes pulse   { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes barFill { from { width: 0%; } to { width: 100%; } }
+@keyframes fadeUp  {
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
@@ -428,7 +455,19 @@ input.error, select.error, textarea.error {
 </head>
 <body>
 
-<!-- Top Bar -->
+<!-- ══════════════════════════════════════════
+     FULL-PAGE LOADER (shown until Firebase ready + dropdowns loaded)
+══════════════════════════════════════════ -->
+<div id="pageLoader">
+  <div class="loader-logo">📋</div>
+  <div class="loader-title">Work<span>Logs</span></div>
+  <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+  <div class="loader-msg" id="loaderMsg">Connecting to Firebase…</div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     TOP BAR
+══════════════════════════════════════════ -->
 <div class="topbar">
   <div class="topbar-brand">
     <div class="topbar-logo">📋</div>
@@ -437,25 +476,31 @@ input.error, select.error, textarea.error {
   <div class="topbar-date" id="todayDate"></div>
 </div>
 
-<!-- Hero -->
+<!-- HERO -->
 <div class="hero">
-  <!-- <div class="hero-badge">Employee Portal</div> -->
   <h1>Daily Task Submission</h1>
   <p>Log your work activity and location for the day</p>
 </div>
 
-<!-- Page Body -->
+<!-- ══════════════════════════════════════════
+     MAIN FORM CARD
+══════════════════════════════════════════ -->
 <div class="page-body">
-
   <div class="card">
 
-    <!-- Loading -->
-    <div class="loading" id="loadingMsg">
-      <div class="spinner"></div>
-      Loading...
+    <!-- Inline card loader (subtle, inside card) -->
+    <div class="card-loader" id="cardLoader">
+      <div class="spinner-sm"></div>
+      Loading employee &amp; project data…
     </div>
 
-    <!-- Section: Employee Info -->
+    <!-- Error banner (shown if Firebase fetch fails) -->
+    <div class="card-error" id="cardError">
+      <span>⚠️ Failed to load data. Check your connection or Firebase rules.</span>
+      <button onclick="retryLoad()">Retry</button>
+    </div>
+
+    <!-- ── Employee Info ── -->
     <div class="section-head">
       <div class="section-head-icon">👤</div>
       <div class="section-head-title">Employee Information</div>
@@ -464,24 +509,28 @@ input.error, select.error, textarea.error {
       <div class="row">
         <div class="field">
           <label>Employee ID</label>
-          <select id="empId"><option value="">Select ID</option></select>
+          <select id="empId" disabled>
+            <option value="">Loading…</option>
+          </select>
         </div>
         <div class="field">
           <label>Employee Name</label>
-          <input type="text" id="name" placeholder="Auto-filled" readonly>
+          <input type="text" id="empName" placeholder="Auto-filled" readonly>
         </div>
       </div>
     </div>
 
-    <!-- Section: Project & Schedule -->
+    <!-- ── Project & Schedule ── -->
     <div class="section-head">
       <div class="section-head-icon">📁</div>
-      <div class="section-head-title">Project & Schedule</div>
+      <div class="section-head-title">Project &amp; Schedule</div>
     </div>
     <div class="form-body">
       <div class="field">
         <label>Project</label>
-        <select id="project"><option value="">Select Project</option></select>
+        <select id="project" disabled>
+          <option value="">Loading…</option>
+        </select>
       </div>
       <div class="row">
         <div class="field">
@@ -495,7 +544,7 @@ input.error, select.error, textarea.error {
       </div>
     </div>
 
-    <!-- Section: Task -->
+    <!-- ── Task ── -->
     <div class="section-head">
       <div class="section-head-icon">✏️</div>
       <div class="section-head-title">Task Description</div>
@@ -503,11 +552,11 @@ input.error, select.error, textarea.error {
     <div class="form-body">
       <div class="field">
         <label>What did you work on today?</label>
-        <textarea id="task" placeholder="Describe your tasks, meetings, progress..." rows="3"></textarea>
+        <textarea id="task" placeholder="Describe your tasks, meetings, progress…" rows="3"></textarea>
       </div>
     </div>
 
-    <!-- Section: Location -->
+    <!-- ── Location ── -->
     <div class="section-head">
       <div class="section-head-icon">📍</div>
       <div class="section-head-title">Location</div>
@@ -533,15 +582,15 @@ input.error, select.error, textarea.error {
       <div id="map"></div>
     </div>
 
-    <!-- Submit -->
+    <!-- ── Submit ── -->
     <div class="submit-wrap">
-      <button class="submit-btn" id="submitBtn" onclick="submitForm()">
+      <button class="submit-btn" id="submitBtn" onclick="submitForm()" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/>
         </svg>
         Submit Task
       </button>
-      <div class="success" id="successMsg">✅ Task submitted successfully!</div>
+      <div class="success-msg" id="successMsg">✅ Task submitted successfully!</div>
     </div>
 
   </div>
@@ -551,24 +600,128 @@ input.error, select.error, textarea.error {
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script>
-// Today's date in topbar
-const d = new Date();
-document.getElementById("todayDate").textContent = d.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
+/* ════════════════════════════════════════════════════════════
+   WORKLOGS — main.js (inline)
+   Waits for Firebase module to signal ready, then loads
+   employees & projects from Realtime Database.
+════════════════════════════════════════════════════════════ */
 
+// ── Today's date in topbar ────────────────────────────────────
+const _d = new Date();
+document.getElementById("todayDate").textContent =
+  _d.toLocaleDateString("en-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric" });
 
+// Pre-fill today's date & current time in the form
+document.getElementById("date").value = _d.toISOString().split("T")[0];
+const hh = String(_d.getHours()).padStart(2,"0");
+const mm = String(_d.getMinutes()).padStart(2,"0");
+document.getElementById("time").value = `${hh}:${mm}`;
+
+// ── Map state ─────────────────────────────────────────────────
 let map, marker;
-const empSelect  = document.getElementById("empId");
-const projSelect = document.getElementById("project");
-const loadingMsg = document.getElementById("loadingMsg");
 
-// ── Load data ──────────────────────────────────────────────────
-// ── Auto-fill name on employee select ──────────────────────────
-empSelect.addEventListener("change", function () {
-  const selected = this.options[this.selectedIndex];
-  document.getElementById("name").value = selected.dataset.name || "";
+// ── DOM refs ──────────────────────────────────────────────────
+const empSelect   = document.getElementById("empId");
+const projSelect  = document.getElementById("project");
+const cardLoader  = document.getElementById("cardLoader");
+const cardError   = document.getElementById("cardError");
+const submitBtn   = document.getElementById("submitBtn");
+const pageLoader  = document.getElementById("pageLoader");
+const loaderMsg   = document.getElementById("loaderMsg");
+
+/* ════════════════════════════════════════════════════════════
+   STEP 1 — Wait for Firebase module to be ready
+════════════════════════════════════════════════════════════ */
+window.addEventListener("firebaseReady", () => {
+  loaderMsg.textContent = "Loading employees & projects…";
+  loadDropdowns();
 });
 
-// ── Map / Geolocation ──────────────────────────────────────────
+/* ════════════════════════════════════════════════════════════
+   STEP 2 — Load employees & projects from Firebase
+════════════════════════════════════════════════════════════ */
+async function loadDropdowns() {
+  cardLoader.classList.remove("hidden");
+  cardError.classList.remove("show");
+
+  try {
+    const dbRoot = window._ref(window._db);
+
+    // Fetch both collections in parallel
+    const [empSnap, projSnap] = await Promise.all([
+      window._get(window._child(dbRoot, "employees")),
+      window._get(window._child(dbRoot, "projects"))
+    ]);
+
+    // ── Populate Employee dropdown ──
+    empSelect.innerHTML = '<option value="">Select Employee ID</option>';
+    if (empSnap.exists()) {
+      empSnap.forEach(child => {
+        const data = child.val();
+        const opt  = document.createElement("option");
+        // Support both object {name:"…"} and plain string values
+        opt.value        = child.key;
+        opt.dataset.name = typeof data === "object" ? (data.name || "") : data;
+        opt.textContent  = child.key;
+        empSelect.appendChild(opt);
+      });
+    } else {
+      empSelect.innerHTML = '<option value="">No employees found</option>';
+    }
+
+    // ── Populate Project dropdown ──
+    projSelect.innerHTML = '<option value="">Select Project</option>';
+    if (projSnap.exists()) {
+      projSnap.forEach(child => {
+        const data = child.val();
+        const opt  = document.createElement("option");
+        opt.value       = typeof data === "object" ? (data.name || child.key) : data;
+        opt.textContent = typeof data === "object" ? (data.name || child.key) : data;
+        projSelect.appendChild(opt);
+      });
+    } else {
+      projSelect.innerHTML = '<option value="">No projects found</option>';
+    }
+
+    // Enable selects & submit after data is ready
+    empSelect.disabled  = false;
+    projSelect.disabled = false;
+    submitBtn.disabled  = false;
+
+    // ── Hide all loaders ──
+    cardLoader.classList.add("hidden");
+    hidePageLoader();
+
+  } catch (err) {
+    console.error("Firebase load error:", err);
+    cardLoader.classList.add("hidden");
+    cardError.classList.add("show");
+    // Still hide the full-page loader so user isn't stuck
+    hidePageLoader();
+  }
+}
+
+// Retry button handler
+function retryLoad() {
+  cardError.classList.remove("show");
+  loadDropdowns();
+}
+
+function hidePageLoader() {
+  pageLoader.classList.add("hide");
+}
+
+/* ════════════════════════════════════════════════════════════
+   Auto-fill employee name when ID is selected
+════════════════════════════════════════════════════════════ */
+empSelect.addEventListener("change", function () {
+  const selected = this.options[this.selectedIndex];
+  document.getElementById("empName").value = selected.dataset.name || "";
+});
+
+/* ════════════════════════════════════════════════════════════
+   GEOLOCATION
+════════════════════════════════════════════════════════════ */
 function getLocation() {
   if (!navigator.geolocation) { alert("Geolocation not supported."); return; }
 
@@ -577,23 +730,26 @@ function getLocation() {
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
 
-      document.getElementById("location").value = lat + ", " + lng;
+      document.getElementById("location").value = `${lat}, ${lng}`;
       document.getElementById("clearLocation").style.display = "block";
 
       const mapEl = document.getElementById("map");
       mapEl.style.display = "block";
 
       if (!map) {
-        map = L.map("map").setView([lat, lng], 14);
+        map = L.map("map").setView([lat, lng], 15);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution: "© OpenStreetMap contributors"
         }).addTo(map);
       } else {
-        map.setView([lat, lng], 14);
+        map.setView([lat, lng], 15);
       }
 
       if (marker) marker.remove();
-      marker = L.marker([lat, lng]).addTo(map);
+      marker = L.marker([lat, lng])
+        .addTo(map)
+        .bindPopup("You are here")
+        .openPopup();
     },
     () => alert("Location permission denied ❌"),
     { enableHighAccuracy: true }
@@ -607,19 +763,9 @@ function clearLocation() {
   document.getElementById("map").style.display = "none";
 }
 
-// ── Validation ─────────────────────────────────────────────────
-function validate() {
-  const fields = ["empId", "project", "date", "time", "task"];
-  let valid = true;
-  fields.forEach(id => {
-    const el = document.getElementById(id);
-    if (!el.value.trim()) { el.classList.add("error"); valid = false; }
-    else el.classList.remove("error");
-  });
-  return valid;
-}
-
-// ── Reverse Geocoding ──────────────────────────────────────────
+/* ════════════════════════════════════════════════════════════
+   REVERSE GEOCODING
+════════════════════════════════════════════════════════════ */
 async function getLocationDetails(lat, lng) {
   try {
     const res  = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`);
@@ -636,7 +782,23 @@ async function getLocationDetails(lat, lng) {
   }
 }
 
-// ── Submit ─────────────────────────────────────────────────────
+/* ════════════════════════════════════════════════════════════
+   FORM VALIDATION
+════════════════════════════════════════════════════════════ */
+function validate() {
+  const required = ["empId", "project", "date", "time", "task"];
+  let valid = true;
+  required.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el.value.trim()) { el.classList.add("error"); valid = false; }
+    else el.classList.remove("error");
+  });
+  return valid;
+}
+
+/* ════════════════════════════════════════════════════════════
+   SUBMIT
+════════════════════════════════════════════════════════════ */
 async function submitForm() {
   if (!validate()) return;
 
@@ -649,67 +811,76 @@ async function submitForm() {
     locationDetails = await getLocationDetails(lat, lng);
   }
 
-  // Payload keys match your Apps Script doPost expectations
   const payload = {
     empId:       empSelect.value,
-    name:        document.getElementById("name").value,
+    name:        document.getElementById("empName").value,
     projectName: projSelect.value,
     date:        document.getElementById("date").value,
-    time: convertTo12Hour(document.getElementById("time").value),
+    time:        convertTo12Hour(document.getElementById("time").value),
     task:        document.getElementById("task").value,
-    latitude:    lat    || "",
-    longitude:   lng    || "",
+    latitude:    lat  || "",
+    longitude:   lng  || "",
     fullAddress: locationDetails.fullAddress,
     area:        locationDetails.area,
-    city:        locationDetails.city
+    city:        locationDetails.city,
+    submittedAt: new Date().toISOString()
   };
 
-  function convertTo12Hour(time24) {
-    if (!time24) return "";
-    const [hourStr, minute] = time24.split(":");
-    let hour = parseInt(hourStr);
-    const ampm = hour >= 12 ? "PM" : "AM";
-    hour = hour % 12 || 12;
-    return `${hour}:${minute} ${ampm}`;
-  }
+  // Saving state
+  submitBtn.innerHTML = `
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+    </svg> Saving…`;
+  submitBtn.disabled = true;
 
-  const btn = document.getElementById("submitBtn");
-  btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg> Saving...`;
-  btn.disabled = true;
+  try {
+    const tasksRef = window._ref(window._db, "tasks");
+    await window._push(tasksRef, payload);
 
-  const tasksRef = window.dbRef(window.db, "tasks");
-
-window.dbPush(tasksRef, payload)
-  .then(() => {
-    document.getElementById("successMsg").style.display = "block";
+    // Success
+    const successEl = document.getElementById("successMsg");
+    successEl.style.display = "block";
     resetForm();
+    setTimeout(() => { successEl.style.display = "none"; }, 4000);
 
-    setTimeout(() => {
-      document.getElementById("successMsg").style.display = "none";
-    }, 3000);
-  })
-  .catch((error) => {
-    console.error(error);
-    alert("Error saving data ❌");
-  })
-  .finally(() => {
-    btn.innerHTML = `Submit Task`;
-    btn.disabled = false;
-  });
+  } catch (err) {
+    console.error("Submit error:", err);
+    alert("❌ Failed to save. Please try again.");
+  } finally {
+    submitBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 2L11 13M22 2L15 22l-4-9-9-4 20-7z"/>
+      </svg> Submit Task`;
+    submitBtn.disabled = false;
   }
+}
 
- // ── Reset Form ─────────────────────────────────────────────
- function resetForm() {
-      empSelect.value = "";
-      document.getElementById("name").value = "";
-      projSelect.value = "";
-      document.getElementById("date").value = "";
-      document.getElementById("time").value = "";
-      document.getElementById("task").value = "";
-      clearLocation();
-      document.querySelectorAll(".error").forEach(el => el.classList.remove("error"));
-    }
+/* ════════════════════════════════════════════════════════════
+   HELPERS
+════════════════════════════════════════════════════════════ */
+function convertTo12Hour(time24) {
+  if (!time24) return "";
+  const [hourStr, minute] = time24.split(":");
+  let hour = parseInt(hourStr);
+  const ampm = hour >= 12 ? "PM" : "AM";
+  hour = hour % 12 || 12;
+  return `${hour}:${minute} ${ampm}`;
+}
 
+function resetForm() {
+  empSelect.value = "";
+  document.getElementById("empName").value  = "";
+  projSelect.value = "";
+  // Reset date/time to now
+  const now = new Date();
+  document.getElementById("date").value = now.toISOString().split("T")[0];
+  const h = String(now.getHours()).padStart(2,"0");
+  const m = String(now.getMinutes()).padStart(2,"0");
+  document.getElementById("time").value = `${h}:${m}`;
+  document.getElementById("task").value = "";
+  clearLocation();
+  document.querySelectorAll(".error").forEach(el => el.classList.remove("error"));
+}
 </script>
 </body>
 </html>
